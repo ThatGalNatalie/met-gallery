@@ -4,16 +4,6 @@ const API = "https://collectionapi.metmuseum.org/public/collection";
 
 export const PAGE_SIZE = 24;
 
-const RETRYABLE_STATUSES = new Set([403, 429, 500, 502, 503, 504]);
-
-async function metFetch(url: string, attempts = 3) {
-  for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url);
-    if (!RETRYABLE_STATUSES.has(res.status) || attempt === attempts) return res;
-    await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
-  }
-}
-
 export type Department = {
   departmentId: number;
   displayName: string;
@@ -51,7 +41,7 @@ export async function getDepartments(): Promise<Department[]> {
   "use cache";
   cacheLife("max");
 
-  const res = await metFetch(`${API}/v1/departments`);
+  const res = await fetch(`${API}/v1/departments`);
   if (!res.ok) throw new Error(`Met API departments failed: ${res.status}`);
   const { departments } = await res.json();
   return departments;
@@ -61,7 +51,7 @@ export async function getArtwork(id: number): Promise<Artwork | null> {
   "use cache";
   cacheLife("days");
 
-  const res = await metFetch(`${API}/v1/objects/${id}`);
+  const res = await fetch(`${API}/v1/objects/${id}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Met API object ${id} failed: ${res.status}`);
   const data = await res.json();
@@ -86,11 +76,11 @@ export async function findArtwork(id: string) {
   return /^\d+$/.test(id) ? getArtwork(Number(id)) : null;
 }
 
-async function getDepartmentPage(departmentId: number, page: number) {
+export async function getDepartmentPage(departmentId: number, page: number) {
   "use cache";
   cacheLife("days");
 
-  const res = await metFetch(
+  const res = await fetch(
     searchUrl({
       departmentId,
       limit: PAGE_SIZE,
@@ -102,27 +92,11 @@ async function getDepartmentPage(departmentId: number, page: number) {
   return { totalPages: Math.ceil(total / PAGE_SIZE), ids: objectIDs ?? [] };
 }
 
-export async function getDepartmentArtworks(
-  departmentId: number,
-  page: number,
-) {
-  const { totalPages, ids } = await getDepartmentPage(departmentId, page);
-  const results = await Promise.allSettled(ids.map(getArtwork));
-
-  return {
-    totalPages,
-    artworks: results.flatMap((r) =>
-      r.status === "fulfilled" && r.value ? [r.value] : [],
-    ),
-    failedCount: results.filter((r) => r.status === "rejected").length,
-  };
-}
-
 export async function getHighlightIds(limit: number): Promise<number[]> {
   "use cache";
   cacheLife("days");
 
-  const res = await metFetch(searchUrl({ limit }));
+  const res = await fetch(searchUrl({ limit }));
   if (!res.ok) throw new Error(`Met API search failed: ${res.status}`);
   const { objectIDs }: SearchResult = await res.json();
   return objectIDs ?? [];
